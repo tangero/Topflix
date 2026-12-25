@@ -39,7 +39,9 @@ test('cron: a missing admin key fails the run', async () => {
   assert.match(error.message, /ADMIN_API_KEY missing/);
 });
 
-test('cron: a catalog that never finishes fails the run', async () => {
-  const { error } = await runCron((path) => (path.includes('type=series') ? Response.json({ done: false }) : null));
-  assert.match(error.message, /catalog series not finished/);
+test('cron: films that never finish fail the run, series and details are still synced', async () => {
+  const { error, calls } = await runCron((path) => (path.includes('type=movie') ? Response.json({ done: false }) : null));
+  assert.match(error.message, /catalog movie not finished/);
+  assert.ok(calls.some((path) => path.includes('type=series')));
+  assert.ok(calls.some((path) => path.includes('action=enrich')));
 });

@@ -172,7 +172,7 @@
             heading.textContent = 'Nově přidáno na Netflix';
             const gap = items.find((item) => item._addedAfter);
             sub.textContent = gap
-                ? `Co nově přibylo do českého katalogu, i starší tituly. ${T.capitalize(T.formatSpan(gap._addedAfter, gap._added))} jsme katalog nekontrolovali, přesný den přidání proto u části titulů neznáme.`
+                ? `Co nově přibylo do českého katalogu, i starší tituly. U části titulů neznáme přesný den přidání, protože ${T.formatSpan(gap._addedAfter, gap._added)} chyběly pravidelné kontroly.`
                 : `Co v posledních 30 dnech přibylo do českého katalogu, i starší tituly. Netflix katalog kontrolujeme dvakrát týdně, naposledy ${T.formatDay(state.added.last_sync)}.`;
             const rated = items.filter((item) => Number(item.avg_rating) > 0);
             const good = rated.filter((item) => Number(item.avg_rating) >= T.MIN_RATING)

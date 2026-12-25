@@ -16,7 +16,7 @@ Tento dokument popisuje jak zajistit pravidelnou aktualizaci dat a monitorován�
 3. Dohledá Netflix ID pro přímé odkazy
 4. Doplní historii Top 10
 
-Kroky 2 až 4 potřebují secret `ADMIN_API_KEY` se **stejnou hodnotou jako Pages projekt**. Když kterákoli část selže, ostatní doběhnou a celý běh skončí jako neúspěšný (Cloudflare → Workers & Pages → `topflix-cron` → Settings → Trigger Events, podrobnosti v Logs). Cloudflare na to sám e-mailem neupozorní, upozornění zajišťuje monitor níže.
+Kroky 2 až 4 potřebují secret `ADMIN_API_KEY` se **stejnou hodnotou jako Pages projekt**. Když kterákoli část selže, ostatní doběhnou a celý běh skončí jako neúspěšný (Cloudflare → Workers & Pages → `topflix-cron` → Settings → Trigger Events, podrobnosti v Logs). Cloudflare na to sám e-mailem neupozorní. Monitory níže zachytí zastaralou Top 10, novinky, katalog a newsletter. Selhání kroků 3 a 4 a doplnění podrobností je vidět **jen** v Cloudflare, proto běhy jednou týdně zkontrolujte.
 
 Worker se nenasazuje mergem do `main`. Po změně `workers/cron.js`: `npm run deploy:cron`.
 
