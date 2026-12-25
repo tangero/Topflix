@@ -475,7 +475,12 @@
             whyNode.append(el('strong', null, 'Proč: '), why);
             copy.appendChild(whyNode);
         }
-        if (hasDescription(hero)) copy.appendChild(el('p', 'hero-desc', hero.description));
+        if (hasDescription(hero)) {
+            const desc = el('p', 'hero-desc', hero.description);
+            if (hero.description_source === 'machine') desc.title = 'Strojový překlad';
+            if (hero.description_source === 'en') desc.lang = 'en';
+            copy.appendChild(desc);
+        }
 
         const actions = el('div', 'hero-actions');
         const service = serviceOf(hero);

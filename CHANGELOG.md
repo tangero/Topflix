@@ -5,6 +5,23 @@ All notable changes to Topflix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.0] - 2026-12-25
+
+### Added
+- České popisy titulů, které je na TMDB nemají: `topflix-cron` přeloží anglický popis (nebo popis v původním jazyce) přes Claude Haiku 5.5 a uloží ho. Stránka titulu překlad označí. Český popis z TMDB má vždy přednost. Bez zdrojového textu se nic negeneruje
+- Admin endpoint `POST /api/descriptions-sync?limit=10`, s `&dry=1` jen vrátí překlady ke kontrole a nic neuloží
+
+### Changed
+- Místo „Popis není k dispozici.“ stránka titulu i popis pro vyhledávače uvádějí rok, počet řad a dílů nebo délku a žánr. Newsletter takovou větu vynechá
+
+### Fixed
+- Popis pro vyhledávače přišel o poslední slovo i u textů, které se zkracovat nemusely
+
+### Technical
+- Migrace `0007_description_translations.sql`, `functions/_lib/descriptions.js`, testy `tests/node/descriptions.test.mjs`
+- Nový secret `ANTHROPIC_API_KEY` v Pages. Útrata za 30 dní má strop 1 USD (`DESCRIPTIONS_BUDGET_USD`, 0 = vypnuto) a eviduje se v tabulce `llm_spend`, po jeho dosažení cron skončí chybou
+- Po merge je potřeba nasadit cron worker: `npm run deploy:cron`
+
 ## [1.17.1] - 2026-12-25
 
 ### Fixed

@@ -133,7 +133,7 @@ export function renderDetailHtml(item, history, similar, { shareUrl, titlePath }
                 ${appearancesText ? `<div class="detail-appearances">${appearancesText}</div>` : ''}
                 ${providersHTML}
                 ${watchHTML}
-                ${item.description ? `<div class="detail-description">${escapeHtml(item.description)}</div>` : ''}
+                ${descriptionHtml(item)}
                 <div class="detail-links">${linksHTML}</div>
                 <div class="detail-share">
                     <button type="button" class="share-btn" data-share-url="${escapeHtml(shareUrl)}">Kopírovat odkaz</button>
@@ -145,6 +145,37 @@ export function renderDetailHtml(item, history, similar, { shareUrl, titlePath }
     `;
 }
 
+/** Popis titulu a poznámka, když není z TMDB česky. Bez popisu jen to, co o titulu víme. */
+function descriptionHtml(item) {
+    if (!item.description) {
+        const facts = factsText(item);
+        return facts ? `<div class="detail-description">${escapeHtml(facts)}</div>` : '';
+    }
+    const english = item.description_source === 'en';
+    const note = english ? 'Český popis zatím nemáme.' : (item.description_source === 'machine' ? 'Strojový překlad' : '');
+    return `<div class="detail-description"${english ? ' lang="en"' : ''}>${escapeHtml(item.description)}`
+        + `${note ? `<small class="description-note" lang="cs">${note}</small>` : ''}</div>`;
+}
+
+function plural(n, one, few, many) {
+    return `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
+}
+
+function isOnNetflix(item) {
+    return (item.streaming_providers || item.providers || []).includes('netflix');
+}
+
+/** Věta z ověřených údajů pro tituly bez popisu. */
+export function factsText(item) {
+    const series = item.type === 'series';
+    const parts = [`${series ? 'Seriál' : 'Film'}${item.year ? ` z roku ${item.year}` : ''}`];
+    if (series && item.number_of_seasons) parts.push(plural(item.number_of_seasons, 'řada', 'řady', 'řad'));
+    if (series && item.number_of_episodes) parts.push(plural(item.number_of_episodes, 'díl', 'díly', 'dílů'));
+    if (!series && item.runtime) parts.push(`${item.runtime} minut`);
+    const genre = item.genre && item.genre !== 'N/A' ? ` Žánr: ${item.genre}.` : '';
+    return parts.length > 1 || item.year || genre ? `${parts.join(', ')}.${genre}` : '';
+}
+
 /** Texty pro <title>, popis a náhled při sdílení. */
 export function buildMeta(item, url) {
     const kind = item.type === 'series' ? 'seriál' : 'film';
@@ -152,8 +183,8 @@ export function buildMeta(item, url) {
     const rating = item.avg_rating ? `, hodnocení ${item.avg_rating} %` : '';
     const title = `${item.title}${year}: ${kind} na Netflixu${rating} | Topflix`;
     const desc = item.description
-        ? String(item.description).slice(0, 155).replace(/\s+\S*$/, '') + (String(item.description).length > 155 ? '…' : '')
-        : `${item.title}${year} na Netflixu: hodnocení z TMDB, IMDb a Rotten Tomatoes.`;
+        ? (String(item.description).length > 155 ? `${String(item.description).slice(0, 155).replace(/\s+\S*$/, '')}…` : String(item.description))
+        : `${item.title}${isOnNetflix(item) ? ' na Netflixu' : ''}. ${factsText(item)}${item.avg_rating ? ` Hodnocení ${item.avg_rating} %.` : ''}`.trim();
     return { title, description: desc, url, image: posterLarge(item.poster_url) };
 }
 

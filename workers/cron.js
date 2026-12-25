@@ -6,6 +6,7 @@
  * - Netflix TOP10 (movies + series)
  * - Netflix New content (last 6 months)
  * - Netflix CZ catalog snapshot (what was added and removed)
+ * - Czech descriptions for titles TMDB has none for (machine translation, budget capped)
  * - Netflix Top 10 history backfill (a few batches per run)
  *
  * Catalog and history endpoints need ADMIN_API_KEY (wrangler secret put ADMIN_API_KEY).
@@ -13,6 +14,7 @@
 
 const CATALOG_MAX_STEPS = 15;   // 15 x 40 stránek = celý katalog jednoho typu
 const ENRICH_MAX_STEPS = 5;     // 5 x 20 přírůstků
+const DESCRIPTIONS_MAX_STEPS = 10; // 10 x 10 popisů
 const HISTORY_MAX_STEPS = 6;    // 6 x 25 názvů z historie Top 10
 
 async function adminPost(apiUrl, env, path) {
@@ -67,6 +69,18 @@ async function syncNetflixIds(apiUrl, env) {
     if (!result.remaining) break;
   }
   return result;
+}
+
+// České popisy: strojový překlad titulů, které je na TMDB nemají
+async function syncDescriptions(apiUrl, env) {
+  const summary = { translated: 0, czech: 0, no_source: 0, failed: 0, cost_usd: 0, remaining: null };
+  for (let step = 0; step < DESCRIPTIONS_MAX_STEPS; step++) {
+    const result = await adminPost(apiUrl, env, '/api/descriptions-sync?limit=10');
+    for (const key of ['translated', 'czech', 'no_source', 'failed', 'cost_usd']) summary[key] += result[key] || 0;
+    summary.remaining = result.remaining;
+    if (!result.remaining) break;
+  }
+  return summary;
 }
 
 async function backfillHistory(apiUrl, env) {
@@ -177,6 +191,13 @@ export default {
         } catch (error) {
           results.errors.push(`Netflix ID error: ${error.message}`);
           console.error('❌ Netflix ID error:', error);
+        }
+        try {
+          results.descriptions = await syncDescriptions(apiUrl, env);
+          console.log('✅ Descriptions:', JSON.stringify(results.descriptions));
+        } catch (error) {
+          results.errors.push(`Descriptions error: ${error.message}`);
+          console.error('❌ Descriptions error:', error);
         }
         try {
           results.history = await backfillHistory(apiUrl, env);
