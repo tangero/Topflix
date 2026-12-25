@@ -1,20 +1,21 @@
 /**
  * České popisy titulů. TMDB vrací prázdný text, když český překlad nemá.
  * Dávka (cron) pak přeloží anglický popis, případně popis v původním jazyce,
- * přes Claude Haiku a uloží ho do description_translations. Odpovědi API a
+ * přes Claude Sonnet a uloží ho do description_translations. Odpovědi API a
  * stránky titulů si uložený text jen doplní, při návštěvě se nic nepřekládá.
  *
  * Bez zdrojového textu se nic negeneruje: model by si děj vymyslel.
  */
 
-export const MODEL = 'claude-haiku-5-5';
-// USD za token, platí pro prompty do 100 000 tokenů
-const PRICE_IN = 0.10 / 1e6;
-const PRICE_OUT = 0.50 / 1e6;
+// Haiku 5.5 na stejných textech měnil význam („přesčasem do práce“ místo pozdě) a dělal chyby v pádech.
+export const MODEL = 'claude-sonnet-5-6';
+// USD za token
+const PRICE_IN = 2 / 1e6;
+const PRICE_OUT = 10 / 1e6;
 const MAX_TOKENS = 4000;
 // Nejvyšší možná cena jednoho volání, rezerva při kontrole rozpočtu
-const MAX_CALL_USD = 0.003;
-export const DEFAULT_BUDGET_USD = 1;
+const MAX_CALL_USD = 0.045;
+export const DEFAULT_BUDGET_USD = 2;
 const MAX_ATTEMPTS = 3;
 const RECHECK_NO_SOURCE_DAYS = 14;
 const RECHECK_DAYS = 60;
@@ -27,7 +28,10 @@ export function isMissing(description) {
 }
 
 const key = (type, id) => `${type}:${Number(id)}`;
-const clean = (text) => String(text || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+// Ozdobná písmena (matematické znaky Unicode) převede na běžná, model je jinak komolí.
+const clean = (text) => String(text || '')
+  .replace(/[\u{1D400}-\u{1D7FF}]/gu, (char) => char.normalize('NFKC'))
+  .replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
 
 /**
  * Doplní popis titulům, které ho nemají. description_source: 'machine' =
@@ -134,7 +138,7 @@ export async function translate(apiKey, item, source, fetchImpl = fetch) {
             + `Jazyk originálu: ${source.lang}\n<${tag}>\n${source.text}\n</${tag}>`
         }],
         output_config: {
-          effort: 'low',
+          effort: 'medium',
           format: {
             type: 'json_schema',
             schema: {
@@ -146,7 +150,7 @@ export async function translate(apiKey, item, source, fetchImpl = fetch) {
           }
         }
       }),
-      signal: AbortSignal.timeout(30000)
+      signal: AbortSignal.timeout(60000)
     });
   } catch (error) {
     throw new ServiceError(`Anthropic: ${error.name}`);
