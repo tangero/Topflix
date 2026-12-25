@@ -1453,6 +1453,25 @@ body.light-mode .pick-main:hover {
     text-overflow: ellipsis;
 }
 
+.pick-desc {
+    margin-top: 0.2rem;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Vedle hodnocení a tlačítka zbývá na mobilu úzký sloupec, dva řádky by nic neřekly. */
+@media (max-width: 600px) {
+    .pick-desc {
+        font-size: 0.85rem;
+        -webkit-line-clamp: 4;
+    }
+}
+
 .pick-why {
     color: var(--text-primary);
     margin-top: 0.12rem;
