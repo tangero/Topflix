@@ -50,3 +50,14 @@ test('the logo is not a heading on pages with their own H1', () => {
   assert.doesNotMatch(read('detail.html'), /<h1\b/);
   assert.equal(read('changelog.html').match(/<h1\b/g).length, 1);
 });
+
+test('pages load Google Analytics, except the confirmation page with an e-mail in its URL', () => {
+  const pages = ['index.html', 'filmy.html', 'serials.html', 'archive.html', 'newsletter.html', 'napoveda.html', 'changelog.html', 'detail.html', '404.html'];
+  for (const file of pages) assert.equal(read(file).match(/src="\/analytics\.js\?v=/g)?.length, 1, file);
+  assert.doesNotMatch(read('newsletter/confirm.html'), /analytics\.js/);
+  assert.match(read('newsletter/confirm.html'), /<meta name="referrer" content="strict-origin">/);
+  const csp = read('_headers').match(/Content-Security-Policy: (.+)/)[1];
+  assert.match(csp, /script-src [^;]*https:\/\/www\.googletagmanager\.com/);
+  assert.match(csp, /connect-src [^;]*https:\/\/\*\.google-analytics\.com/);
+  assert.match(read('analytics.js'), /ad_user_data: 'denied'/);
+});

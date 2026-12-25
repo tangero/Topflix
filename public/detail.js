@@ -6,7 +6,7 @@
  * obsah na stránce chybí (stará adresa detail.html?id=…).
  */
 
-import { renderDetailHtml, buildMeta } from '/detail-view.js?v=1.19.0';
+import { renderDetailHtml, buildMeta } from '/detail-view.js?v=1.20.0';
 
 const loading = document.getElementById('loading');
 const error = document.getElementById('error');

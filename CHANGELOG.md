@@ -5,6 +5,15 @@ All notable changes to Topflix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.0] - 2026-12-25
+
+### Added
+- Měření návštěvnosti přes Google Analytics 4 (`public/analytics.js`, kontejner `GTM-NQV6GLSS`) na všech stránkách včetně stránek titulů, kromě potvrzení newsletteru, které má v adrese e-mail. Jen na produkční doméně. Reklamní souhlasy jsou odmítnuté, takže značka neposílá e-maily z formulářů
+- Nápověda uvádí, že návštěvnost měří Google Analytics a Clicky
+
+### Technical
+- CSP v `public/_headers` povoluje domény Google Analytics
+
 ## [1.19.0] - 2026-12-25
 
 ### Added
