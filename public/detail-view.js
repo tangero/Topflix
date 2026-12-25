@@ -119,7 +119,7 @@ export function renderDetailHtml(item, history, similar, { shareUrl, titlePath }
     }
 
     const appearancesText = item.last_source === 'netflix_catalog'
-        ? (item.first_seen ? `Na Netflix přibyl ${czDate(item.first_seen)}` : '')
+        ? (item.first_seen ? `Na Netflix přibyl ${item.added_after ? `mezi ${czDate(item.added_after)} a ${czDate(item.first_seen)}` : czDate(item.first_seen)}` : '')
         : (chartWeeks.length > 1 ? `${chartWeeks.length} ${weeksLabel(chartWeeks.length)} v Top 10` : '');
 
     return `

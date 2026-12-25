@@ -45,6 +45,14 @@ assert.equal(ch.comparable, true);
 assert.deepEqual(ch.added.map((r) => r.tmdb_id), [900]);
 assert.deepEqual(ch.removed.map((r) => r.tmdb_id), [3]);
 assert.equal(ch.added[0].year, 2001);
+// minulý běh je z 1. 1. -> po mezeře se vrací období, ne přesný den
+assert.equal(ch.added[0].added_after, '2026-01-01');
+assert.equal(ch.removed[0].removed_after, '2026-01-01');
+const { getCatalogItem } = await import(`${R}/functions/api/detail.js`);
+const detail = await getCatalogItem(db, 900, 'movie');
+assert.equal(detail.added_after, '2026-01-01');
+const { renderDetailHtml } = await import(`${R}/public/detail-view.js`);
+assert.match(renderDetailHtml(detail, [], [], { shareUrl: 'https://x/', titlePath: () => null }), /přibyl mezi 1\. 1\. 2026 a /);
 
 // 3) obohacení přírůstku
 const e = await lib.enrichAddedStep(env, { limit: 10 });
@@ -92,4 +100,14 @@ test('katalog nad 500 stránek: úbytky se nepočítají', async () => {
   assert.equal(state.removed, 0);
   const runRow = await db.prepare("select note from netflix_catalog_runs where run_date = date('now')").first();
   assert.match(runRow.note, /600 pages/);
+});
+
+test('datum přidání: období jen po mezeře delší než týden a jen podle běhů stejného typu', async () => {
+  const { gapStart } = await import('../../functions/_lib/netflix-catalog.js');
+  const runs = [{ run_date: '2026-10-16', type: 'movie' }, { run_date: '2026-12-22', type: 'series' }, { run_date: '2026-12-25', type: 'movie' }];
+  assert.equal(gapStart(runs, 'movie', '2026-12-25'), '2026-10-16');
+  assert.equal(gapStart(runs, 'movie', '2026-12-29'), null);
+  assert.equal(gapStart(runs, 'series', '2026-12-25'), null);
+  assert.equal(gapStart(runs, 'series', '2026-12-22'), null);
+  assert.equal(gapStart([], 'movie', '2026-12-25'), null);
 });

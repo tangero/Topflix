@@ -16,6 +16,11 @@ const PARALLEL_PAGES = 10;
 // nic nemažeme: spíš selhalo TMDB, než že by Netflix ztratil půl katalogu.
 const MIN_SEEN_RATIO = 0.8;
 
+// Katalog se kontroluje v úterý a v pátek. Po delší mezeře už den synchronizace
+// neříká, kdy titul přibyl, jen že to bylo někdy od minulé kontroly.
+export const MAX_EXACT_GAP_DAYS = 7;
+export const ADDED_CACHE_KEY = 'netflix_added_v2';
+
 const stateKey = (type) => `catalog_sync:${type}`;
 
 export function today() {
@@ -279,6 +284,21 @@ function parseRow(row) {
 }
 
 /**
+ * Den minulé dokončené kontroly, pokud byla před `date` víc než MAX_EXACT_GAP_DAYS.
+ * Jinak null: `date` je pak dost přesné. `runs` jsou dokončené běhy ({ run_date, type }).
+ */
+export function gapStart(runs, type, date) {
+  if (!date) return null;
+  const previous = (runs || [])
+    .filter((run) => run.type === type && run.run_date < date)
+    .map((run) => run.run_date)
+    .sort()
+    .pop();
+  if (!previous) return null;
+  return (Date.parse(date) - Date.parse(previous)) / 86400000 > MAX_EXACT_GAP_DAYS ? previous : null;
+}
+
+/**
  * Přírůstky a úbytky za posledních `days` dní.
  */
 export async function getCatalogChanges(db, { days = 30, limit = 60 } = {}) {
@@ -318,7 +338,8 @@ export async function getCatalogChanges(db, { days = 30, limit = 60 } = {}) {
     tracking_since: tracking,
     last_sync: lastRun,
     comparable,
-    added: (added.results || []).map(parseRow),
-    removed: (removed.results || []).map(parseRow)
+    // added_after / removed_after: po mezeře v kontrolách začátek období, jinak null
+    added: (added.results || []).map((row) => ({ ...parseRow(row), added_after: gapStart(finished, row.type, row.first_seen) })),
+    removed: (removed.results || []).map((row) => ({ ...parseRow(row), removed_after: gapStart(finished, row.type, row.removed_at) }))
   };
 }

@@ -30,20 +30,32 @@ async function adminPost(apiUrl, env, path) {
 
 async function syncCatalog(apiUrl, env) {
   const summary = {};
+  const errors = [];
+  // Výpadek filmů nesmí zastavit seriály ani doplnění podrobností (a naopak)
   for (const type of ['movie', 'series']) {
-    let state = null;
-    for (let step = 0; step < CATALOG_MAX_STEPS; step++) {
-      state = await adminPost(apiUrl, env, `/api/netflix-catalog-sync?type=${type}&pages=40`);
-      if (state.done) break;
+    try {
+      let state = null;
+      for (let step = 0; step < CATALOG_MAX_STEPS; step++) {
+        state = await adminPost(apiUrl, env, `/api/netflix-catalog-sync?type=${type}&pages=40`);
+        if (state.done) break;
+      }
+      summary[type] = { done: !!state?.done, seen: state?.seen, added: state?.added, removed: state?.removed, baseline: state?.baseline };
+      if (!state?.done) throw new Error(`catalog ${type} not finished in ${CATALOG_MAX_STEPS} steps`);
+    } catch (error) {
+      errors.push(error.message);
     }
-    summary[type] = { done: !!state?.done, seen: state?.seen, added: state?.added, removed: state?.removed, baseline: state?.baseline };
   }
   let enrich = null;
-  for (let step = 0; step < ENRICH_MAX_STEPS; step++) {
-    enrich = await adminPost(apiUrl, env, '/api/netflix-catalog-sync?action=enrich&limit=20');
-    if (!enrich.remaining) break;
+  try {
+    for (let step = 0; step < ENRICH_MAX_STEPS; step++) {
+      enrich = await adminPost(apiUrl, env, '/api/netflix-catalog-sync?action=enrich&limit=20');
+      if (!enrich.remaining) break;
+    }
+  } catch (error) {
+    errors.push(error.message);
   }
   summary.enrich_remaining = enrich?.remaining ?? null;
+  if (errors.length) throw new Error(errors.join('; '));
   return summary;
 }
 
@@ -189,6 +201,12 @@ export default {
     } catch (error) {
       console.error('💥 Cron trigger fatal error:', error);
       results.errors.push(`Fatal error: ${error.message}`);
+    }
+
+    // Bez výjimky by Cloudflare běh zapsal jako úspěšný a výpadek by nikdo neviděl.
+    // Vyhazuje se až tady, aby chyba jedné části nezastavila ostatní.
+    if (results.errors.length) {
+      throw new Error(`Cron finished with errors: ${results.errors.join('; ')}`);
     }
 
     return results;

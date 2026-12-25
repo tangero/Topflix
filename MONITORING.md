@@ -4,29 +4,33 @@ Tento dokument popisuje jak zajistit pravidelnou aktualizaci dat a monitorován�
 
 ## 🔄 Automatické aktualizace dat
 
-### GitHub Actions (PRIMÁRNÍ METODA)
+### Cron worker `topflix-cron` (primární metoda)
 
-Automatické denní aktualizace probíhají přes GitHub Actions:
+**Konfigurace**: `wrangler-cron.toml`, kód `workers/cron.js`
 
-**Konfigurace**: `.github/workflows/daily-data-refresh.yml`
-
-**Čas spuštění**: Každý den v 06:00 UTC (08:00 CET)
+**Čas spuštění**: úterý a pátek v 07:00 UTC (08:00 SEČ, 09:00 SELČ)
 
 **Co dělá**:
-1. Volá `/api/top10` pro aktualizaci Netflix TOP10
-2. Volá `/api/netflix-new` pro aktualizaci nového obsahu
-3. Ověřuje health check
-4. Selhání notifikuje (v logs)
+1. Obnoví `/api/top10` a `/api/netflix-new`
+2. Synchronizuje katalog Netflixu v ČR a doplní podrobnosti k přírůstkům
+3. Dohledá Netflix ID pro přímé odkazy
+4. Doplní historii Top 10
 
-**Manuální spuštění**:
-```bash
-# V GitHub UI:
-Actions → Daily Data Refresh → Run workflow
-```
+Kroky 2 až 4 potřebují secret `ADMIN_API_KEY` se **stejnou hodnotou jako Pages projekt**. Když kterákoli část selže, ostatní doběhnou a celý běh skončí jako neúspěšný (Cloudflare → Workers & Pages → `topflix-cron` → Settings → Trigger Events, podrobnosti v Logs). Cloudflare na to sám e-mailem neupozorní. Monitory níže zachytí zastaralou Top 10, novinky, katalog a newsletter. Selhání kroků 3 a 4 a doplnění podrobností je vidět **jen** v Cloudflare, proto běhy jednou týdně zkontrolujte.
 
-**Monitoring**:
-- GitHub Actions záložka v repository
-- Email notifikace při selhání (nastavit v Settings → Notifications)
+Worker se nenasazuje mergem do `main`. Po změně `workers/cron.js`: `npm run deploy:cron`.
+
+### Newsletter `topflix-newsletter-cron`
+
+Úterý 15:00 UTC, konfigurace `workers/wrangler.toml`. Používá stejný `ADMIN_API_KEY`.
+
+### Výměna `ADMIN_API_KEY`
+
+Klíč musí být stejný na třech místech: Pages `topflix`, `topflix-cron` a `topflix-newsletter-cron`. Změna v Pages začne platit až po novém nasazení. Po výměně ověřte, že po nejbližším běhu má katalog v health checku nové datum.
+
+### GitHub Actions (záloha, vypnutá)
+
+`.github/workflows/daily-data-refresh.yml` obnovuje jen Top 10 a novinky, katalog ne. GitHub workflow vypnul kvůli neaktivitě repozitáře.
 
 ---
 
@@ -50,10 +54,24 @@ Alert: When down
 Name: Topflix - Data Health
 URL: https://www.topflix.cz/api/health?check=data
 Type: HTTP(s) with Keyword
-Keyword: "status":"healthy"
+Keyword: "status": "healthy"
 Interval: 10 minutes
 Alert: When keyword missing (= degraded or unhealthy)
 ```
+
+#### Monitor #3: Health Check (Newsletter)
+```
+Name: Topflix - Newsletter Health
+URL: https://www.topflix.cz/api/health?check=newsletter
+Type: HTTP(s) with Keyword
+Keyword: "status": "healthy"
+Interval: 30 minutes
+Alert: When keyword missing
+```
+
+Pozor na dvě věci:
+- V klíčovém slově je **mezera za dvojtečkou**, přesně jako v odpovědi. Bez ní monitor hlásí výpadek pořád.
+- Nesledujte takto `/api/health` bez `?check=`. Odpověď obsahuje stav každé kontroly zvlášť, takže by `"status": "healthy"` našel i při výpadku jedné z nich. Stav `degraded` má navíc HTTP kód 200, kontrola samotného kódu ho nezachytí.
 
 **Jak nastavit**:
 1. Jdi na https://uptimerobot.com
@@ -64,7 +82,8 @@ Alert: When keyword missing (= degraded or unhealthy)
 
 **Co monitoruje**:
 - ✅ Web je dostupný
-- ✅ Data nejsou starší než 48 hodin
+- ✅ Top 10 není starší než 16 dní, novinky a katalog (filmy i seriály zvlášť) než 5 dní
+- ✅ Newsletter Topflixu odešel v posledních 8 dnech (jiné projekty na stejném účtu Resend se nepočítají)
 - ✅ Databáze má min. 50 záznamů
 - ✅ API endpoints fungují
 
@@ -90,18 +109,23 @@ Alert: When keyword missing (= degraded or unhealthy)
   "checks": {
     "data_collection": {
       "status": "healthy",
-      "total_records": 432,
-      "age_hours": 2.5,
-      "last_top10_update": "2025-11-14T06:00:00Z"
+      "total_records": 2413,
+      "top10_week": "2026-12-20",
+      "last_new_on_netflix": "2026-12-25",
+      "last_catalog_sync": {
+        "movie": "2026-12-25T11:43:17.701Z",
+        "series": "2026-12-25T11:43:22.655Z"
+      },
+      "issues": []
     }
   }
 }
 ```
 
 **Kritéria degraded**:
-- Data starší než 48 hodin
+- Top 10 starší než 16 dní, novinky nebo katalog starší než 5 dní
 - Méně než 50 záznamů v databázi
-- Newsletter neodeslán >7 dní
+- Newsletter Topflixu neodeslán >8 dní
 
 ---
 
@@ -119,11 +143,18 @@ curl "https://www.topflix.cz/api/top10" -H "Cache-Control: no-cache"
 curl "https://www.topflix.cz/api/netflix-new" -H "Cache-Control: no-cache"
 ```
 
-### Způsob 2: Přes GitHub Actions
+### Způsob 2: Katalog Netflixu
 
-1. Jdi do GitHub repository
-2. Actions → Daily Data Refresh
-3. Run workflow → Run workflow
+Potřebuje `ADMIN_API_KEY` v prostředí. Volejte opakovaně, dokud nevrátí `"done": true`, zvlášť pro `movie` a `series`. Druhý běh ve stejný den se přeskočí, vynutí ho `&restart=1` u prvního volání.
+
+```bash
+curl -X POST -H "Authorization: Bearer $ADMIN_API_KEY" \
+  "https://www.topflix.cz/api/netflix-catalog-sync?type=movie&pages=40"
+
+# Podrobnosti k přírůstkům, dokud "remaining" není 0
+curl -X POST -H "Authorization: Bearer $ADMIN_API_KEY" \
+  "https://www.topflix.cz/api/netflix-catalog-sync?action=enrich&limit=20"
+```
 
 ### Způsob 3: Smazat cache a reload
 
@@ -143,12 +174,12 @@ curl "https://www.topflix.cz/api/top10"
 
 ## 📅 Maintenance Checklist
 
-### Denně (automaticky)
-- ✅ GitHub Actions spustí aktualizaci v 06:00 UTC
+### Automaticky
+- ✅ `topflix-cron` obnoví data v úterý a v pátek v 07:00 UTC
 - ✅ UptimeRobot kontroluje health každých 10 minut
 
 ### Týdně (manuálně)
-- [ ] Zkontroluj GitHub Actions logs (že neprobíhají chyby)
+- [ ] Zkontroluj poslední běhy `topflix-cron` v Cloudflare (že neskončily chybou)
 - [ ] Zkontroluj UptimeRobot dashboard (že není down)
 - [ ] Zkontroluj health check: https://www.topflix.cz/api/health
 
@@ -161,43 +192,20 @@ curl "https://www.topflix.cz/api/top10"
 
 ## 🐛 Troubleshooting
 
-### Problém: Data jsou stará (>48h)
-
-**Příznaky**:
-- Health check vrací "degraded"
-- Titulní stránka zobrazuje staré datum
+### Problém: Health check hlásí stará data
 
 **Řešení**:
-1. Zkontroluj GitHub Actions logs
-2. Zkontroluj zda workflow proběhl (Actions → Daily Data Refresh)
-3. Pokud ne, spusť manuálně: Run workflow
-4. Pokud ano ale selhal, check logs pro error
-
-**Prevence**:
-- Nastav email notifikace v GitHub (Settings → Notifications)
-- Nastav UptimeRobot monitor pro health check
-
----
-
-### Problém: GitHub Actions selhává
-
-**Možné příčiny**:
-- Netflix API timeout
-- TMDB API rate limit
-- Cloudflare deployment issue
-
-**Řešení**:
-1. Check workflow logs v GitHub Actions
-2. Test API ručně: `curl https://www.topflix.cz/api/top10`
-3. Check Cloudflare dashboard pro errors
-4. Re-run workflow manually
+1. Přečti `issues` v https://www.topflix.cz/api/health, pojmenují konkrétní zdroj
+2. Zkontroluj poslední běh `topflix-cron` v Cloudflare a jeho chybu
+3. Chyba `401 Unauthorized` znamená, že má worker jiný `ADMIN_API_KEY` než Pages (viz Výměna klíče)
+4. Po opravě doplň data ručně (viz Manuální aktualizace)
 
 ---
 
 ### Problém: UptimeRobot posílá false alerts
 
 **Řešení**:
-1. Zkontroluj že keyword match je správný: `"status":"healthy"`
+1. Zkontroluj že keyword match je správný, včetně mezery: `"status": "healthy"`
 2. Zkontroluj že URL je správná
 3. Změn interval na 15 minut místo 5 (méně false positives)
 
@@ -229,7 +237,7 @@ curl "https://www.topflix.cz/api/top10"
 
 | Metrika | Threshold | Action |
 |---------|-----------|--------|
-| Data age | >48h | Alert + manual refresh |
+| Data age | podle health checku | Alert + manual refresh |
 | Database size | <50 records | Alert + investigate |
 | API response time | >5s | Check Cloudflare logs |
 | Cache hit rate | <80% | Review cache strategy |
@@ -239,8 +247,8 @@ curl "https://www.topflix.cz/api/top10"
 
 ## 🎯 Success Criteria
 
-✅ **Data jsou vždy fresh** (<48h old)
+✅ **Data jsou čerstvá** (health check bez `issues`)
 ✅ **Žádné downtime** (99.9% uptime)
-✅ **Automatické recovery** (GitHub Actions + UptimeRobot)
+✅ **Automatické recovery** (cron worker + UptimeRobot)
 ✅ **Fast response** (<2s average)
 ✅ **Proactive alerts** (před critical failures)

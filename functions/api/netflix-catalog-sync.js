@@ -9,7 +9,7 @@
  */
 
 import { requireAdminAuth, safeErrorResponse } from '../_lib/auth.js';
-import { syncCatalogStep, enrichAddedStep } from '../_lib/netflix-catalog.js';
+import { syncCatalogStep, enrichAddedStep, ADDED_CACHE_KEY } from '../_lib/netflix-catalog.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
@@ -38,7 +38,7 @@ export async function onRequest(context) {
       const limit = Math.min(parseInt(url.searchParams.get('limit') || '20', 10) || 20, 40);
       const result = await enrichAddedStep(env, { limit });
       // Bez toho by návštěva mezi synchronizací a doplněním nakešovala přírůstky bez hodnocení.
-      if (result.enriched > 0) await env.TOPFLIX_KV.delete('netflix_added_v1');
+      if (result.enriched > 0) await env.TOPFLIX_KV.delete(ADDED_CACHE_KEY);
       return json(result);
     }
 
@@ -52,7 +52,7 @@ export async function onRequest(context) {
 
     if (state.done && !state.skipped) {
       // Nová data v katalogu: veřejný seznam přírůstků přestane platit.
-      await env.TOPFLIX_KV.delete('netflix_added_v1');
+      await env.TOPFLIX_KV.delete(ADDED_CACHE_KEY);
     }
     return json(state);
   } catch (error) {
