@@ -161,6 +161,10 @@ function plural(n, one, few, many) {
     return `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
 }
 
+function isOnNetflix(item) {
+    return (item.streaming_providers || item.providers || []).includes('netflix');
+}
+
 /** Věta z ověřených údajů pro tituly bez popisu. */
 export function factsText(item) {
     const series = item.type === 'series';
@@ -180,7 +184,7 @@ export function buildMeta(item, url) {
     const title = `${item.title}${year}: ${kind} na Netflixu${rating} | Topflix`;
     const desc = item.description
         ? (String(item.description).length > 155 ? `${String(item.description).slice(0, 155).replace(/\s+\S*$/, '')}…` : String(item.description))
-        : `${item.title} na Netflixu. ${factsText(item)}${item.avg_rating ? ` Hodnocení ${item.avg_rating} %.` : ''}`.trim();
+        : `${item.title}${isOnNetflix(item) ? ' na Netflixu' : ''}. ${factsText(item)}${item.avg_rating ? ` Hodnocení ${item.avg_rating} %.` : ''}`.trim();
     return { title, description: desc, url, image: posterLarge(item.poster_url) };
 }
 

@@ -107,6 +107,15 @@ const SYSTEM = `Jsi překladatel popisů filmů a seriálů pro český web. Př
 
 class ServiceError extends Error {}
 
+// Přerušený přenos těla nesmí shodit celou dávku a zahodit už zaplacené překlady.
+async function readJson(response, service) {
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new ServiceError(`${service}: unreadable response`);
+  }
+}
+
 export async function translate(apiKey, item, source, fetchImpl = fetch) {
   const tag = `popis_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const kind = item.type === 'series' ? 'seriál' : 'film';
@@ -146,7 +155,7 @@ export async function translate(apiKey, item, source, fetchImpl = fetch) {
     const type = await response.json().then((b) => b?.error?.type).catch(() => null);
     throw new ServiceError(`Anthropic ${response.status}${type ? ` ${type}` : ''}`);
   }
-  const data = await response.json();
+  const data = await readJson(response, 'Anthropic');
   const cost = (Number(data.usage?.input_tokens) || 0) * PRICE_IN + (Number(data.usage?.output_tokens) || 0) * PRICE_OUT;
   if (data.stop_reason !== 'end_turn') return { cost, reason: `stop_reason ${data.stop_reason}` };
   let text = '';
@@ -172,7 +181,7 @@ async function fetchDetails(apiKey, item, fetchImpl) {
   }
   if (response.status === 404) return null;
   if (!response.ok) throw new ServiceError(`TMDB ${response.status}`);
-  return response.json();
+  return readJson(response, 'TMDB');
 }
 
 // Tituly bez českého popisu, které se dnes ještě nezkoušely nebo je čas je ověřit znovu.
@@ -200,14 +209,16 @@ export async function syncDescriptionsStep(env, { limit = 10, dry = false, now =
   const db = env.DB;
   const nowIso = now.toISOString();
   const bounds = [nowIso.slice(0, 10), daysAgo(now, RECHECK_NO_SOURCE_DAYS), daysAgo(now, RECHECK_DAYS)];
-  const budget = Number(env.DESCRIPTIONS_BUDGET_USD) || DEFAULT_BUDGET_USD;
-  const spentRow = await db.prepare('SELECT SUM(cost_usd) AS spent FROM description_translations WHERE llm_at >= ?1')
+  // 0 = placené překlady vypnuté
+  const configured = env.DESCRIPTIONS_BUDGET_USD;
+  const budget = configured === undefined || configured === '' ? DEFAULT_BUDGET_USD : Number(configured) || 0;
+  const spentRow = await db.prepare('SELECT SUM(usd) AS spent FROM llm_spend WHERE at >= ?1')
     .bind(daysAgo(now, 30)).first();
   const spent = Number(spentRow?.spent) || 0;
 
   const { results: queue } = await db.prepare(`
     SELECT m.tmdb_id, m.type, MAX(m.title) AS title, MAX(m.year) AS year, MAX(m.genre) AS genre,
-           d.status, d.source_text, d.attempts, d.cost_usd
+           d.status, d.source_text, d.attempts
     ${QUEUE}
     GROUP BY m.tmdb_id, m.type
     ORDER BY MAX(m.last_seen) DESC, MAX(m.avg_rating) DESC, m.tmdb_id
@@ -220,17 +231,17 @@ export async function syncDescriptionsStep(env, { limit = 10, dry = false, now =
   }
   const statements = [];
   const samples = [];
+  let calls = 0;
   const save = (item, row) => statements.push(db.prepare(`
     INSERT INTO description_translations
-      (tmdb_id, type, status, description, source_lang, source_text, model, attempts, cost_usd, llm_at, checked_at, note)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+      (tmdb_id, type, status, description, source_lang, source_text, model, attempts, checked_at, note)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
     ON CONFLICT(tmdb_id, type) DO UPDATE SET
       status = excluded.status, description = excluded.description, source_lang = excluded.source_lang,
       source_text = excluded.source_text, model = excluded.model, attempts = excluded.attempts,
-      cost_usd = excluded.cost_usd, llm_at = COALESCE(excluded.llm_at, llm_at),
       checked_at = excluded.checked_at, note = excluded.note
   `).bind(item.tmdb_id, item.type, row.status, row.description ?? null, row.lang ?? null, row.source ?? null,
-    row.model ?? null, row.attempts ?? 0, (Number(item.cost_usd) || 0) + (row.cost || 0), row.cost ? nowIso : null, nowIso, row.note ?? null));
+    row.model ?? null, row.attempts ?? 0, nowIso, row.note ?? null));
 
   if (!result.errors.length) {
     await Promise.all(queue.map(async (item) => {
@@ -250,11 +261,12 @@ export async function syncDescriptionsStep(env, { limit = 10, dry = false, now =
           result.unchanged++;
         } else {
           const out = await translate(env.ANTHROPIC_API_KEY, item, source, fetchImpl);
+          calls++;
           result.cost_usd += out.cost;
           const attempts = (item.source_text === source.text ? Number(item.attempts) || 0 : 0) + 1;
           save(item, {
             status: out.text ? 'translated' : 'failed', description: out.text, lang: source.lang, source: source.text,
-            model: MODEL, attempts, cost: out.cost, note: out.reason
+            model: MODEL, attempts, note: out.reason
           });
           result[out.text ? 'translated' : 'failed']++;
           samples.push({ tmdb_id: item.tmdb_id, type: item.type, title: item.title, source_lang: source.lang, source: source.text, translation: out.text || null, reason: out.reason });
@@ -267,6 +279,11 @@ export async function syncDescriptionsStep(env, { limit = 10, dry = false, now =
     }));
   }
 
+  if (calls) {
+    // Zvlášť a jako první: útrata se zapíše i u ukázky a i když uložení textů selže.
+    await db.prepare('INSERT INTO llm_spend (at, purpose, calls, usd) VALUES (?1, ?2, ?3, ?4)')
+      .bind(nowIso, dry ? 'descriptions-dry' : 'descriptions', calls, result.cost_usd).run();
+  }
   if (dry) return { ...result, dry: true, samples };
   if (statements.length) await db.batch(statements);
   const left = await db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 ${QUEUE} GROUP BY m.tmdb_id, m.type)`).bind(...bounds).first();

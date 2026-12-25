@@ -110,7 +110,7 @@ test('a rejected translation shows English, is retried on other days and at most
   for (const d of [0, 0, 1, 2, 3, 4]) await syncDescriptionsStep(env, { now: day(d), fetchImpl });
   assert.equal(calls.llm.length, 3);
   assert.equal(row(env).status, 'failed'); assert.match(row(env).note, /1999/);
-  assert.ok(Math.abs(row(env).cost_usd - 3 * 0.00015) < 1e-9);
+  assert.ok(Math.abs(env.DB.raw.prepare('SELECT SUM(usd) s FROM llm_spend').get().s - 3 * 0.00015) < 1e-9);
   const item = { tmdb_id: 1, type: 'series', description: null };
   await attachDescriptions(env.DB, [item]);
   assert.equal(item.description, EN); assert.equal(item.description_source, 'en');
@@ -142,6 +142,26 @@ test('the 30-day budget stops paid calls', async () => {
   const r = await syncDescriptionsStep(env, { now: NOW, limit: 1, fetchImpl });
   assert.match(r.errors[0], /budget/);
   assert.equal(calls.llm.length, 1);
+  // po 30 dnech se stará útrata přestane počítat
+  assert.equal((await syncDescriptionsStep(env, { now: day(31), limit: 1, fetchImpl })).translated, 1);
+});
+
+test('budget 0 turns paid calls off and a dry run counts towards the budget', async () => {
+  const { fetchImpl, calls } = services({ 1: english });
+  await syncDescriptionsStep({ ...setup(), DESCRIPTIONS_BUDGET_USD: '0' }, { now: NOW, fetchImpl });
+  assert.equal(calls.llm.length, 0);
+  const env = { ...setup(), DESCRIPTIONS_BUDGET_USD: '0.0031' };
+  await syncDescriptionsStep(env, { now: NOW, dry: true, fetchImpl });
+  assert.match((await syncDescriptionsStep(env, { now: NOW, fetchImpl })).errors[0], /budget/);
+});
+
+test('a broken response body does not throw away the other translations', async () => {
+  const env = setup([[1, 'series', 'A', 90], [2, 'series', 'B', 80]]);
+  const { fetchImpl } = services({ 1: english, 2: english });
+  let n = 0;
+  const broken = async (url, init) => (String(url).includes('anthropic') && ++n === 2 ? new Response('{"cont', { status: 200 }) : fetchImpl(url, init));
+  const r = await syncDescriptionsStep(env, { now: NOW, fetchImpl: broken });
+  assert.equal(r.translated, 1); assert.match(r.errors[0], /unreadable response/); assert.equal(r.remaining, 1);
 });
 
 test('dry run returns the texts and stores nothing', async () => {
@@ -169,10 +189,11 @@ test('without migration 0007 pages still work', async () => {
 
 test('title page: note for a machine translation, facts instead of the placeholder', () => {
   const opts = { shareUrl: 'https://x/', titlePath: () => null };
-  const item = { tmdb_id: 1, type: 'series', title: 'Doozie', year: 2026, genre: 'Animovaný', number_of_seasons: 1, number_of_episodes: 7, avg_rating: 90, description: null };
+  const item = { tmdb_id: 1, type: 'series', title: 'Doozie', year: 2026, genre: 'Animovaný', number_of_seasons: 1, number_of_episodes: 7, avg_rating: 90, description: null, streaming_providers: ['netflix'] };
   assert.equal(factsText(item), 'Seriál z roku 2026, 1 řada, 7 dílů. Žánr: Animovaný.');
   assert.match(renderDetailHtml(item, [], [], opts), /1 řada, 7 dílů/);
   assert.equal(buildMeta(item, 'u').description, 'Doozie na Netflixu. Seriál z roku 2026, 1 řada, 7 dílů. Žánr: Animovaný. Hodnocení 90 %.');
+  assert.match(buildMeta({ ...item, streaming_providers: ['disney'] }, 'u').description, /^Doozie\. Seriál/);
   assert.equal(buildMeta({ ...item, description: 'Krátký popis filmu.' }, 'u').description, 'Krátký popis filmu.');
   assert.match(buildMeta({ ...item, description: 'slovo '.repeat(40) }, 'u').description, /slovo…$/);
   assert.match(renderDetailHtml({ ...item, description: CS, description_source: 'machine' }, [], [], opts), /Strojový překlad/);

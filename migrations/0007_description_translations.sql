@@ -12,9 +12,16 @@ CREATE TABLE IF NOT EXISTS description_translations (
   source_text TEXT,
   model TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
-  cost_usd REAL NOT NULL DEFAULT 0,
-  llm_at TEXT,
   checked_at TEXT NOT NULL,
   note TEXT,
   PRIMARY KEY (tmdb_id, type)
+);
+
+-- Útrata za LLM, jeden řádek na dávku (i ukázkovou). Z ní se hlídá strop za 30 dní.
+CREATE TABLE IF NOT EXISTS llm_spend (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  calls INTEGER NOT NULL,
+  usd REAL NOT NULL
 );

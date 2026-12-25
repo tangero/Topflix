@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Technical
 - Migrace `0007_description_translations.sql`, `functions/_lib/descriptions.js`, testy `tests/node/descriptions.test.mjs`
-- Nový secret `ANTHROPIC_API_KEY` v Pages. Útrata za 30 dní má strop 1 USD (`DESCRIPTIONS_BUDGET_USD`), po jeho dosažení cron skončí chybou
+- Nový secret `ANTHROPIC_API_KEY` v Pages. Útrata za 30 dní má strop 1 USD (`DESCRIPTIONS_BUDGET_USD`, 0 = vypnuto) a eviduje se v tabulce `llm_spend`, po jeho dosažení cron skončí chybou
 - Po merge je potřeba nasadit cron worker: `npm run deploy:cron`
 
 ## [1.17.1] - 2026-12-25

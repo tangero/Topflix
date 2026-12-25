@@ -176,7 +176,7 @@ curl "https://www.topflix.cz/api/top10"
 ### České popisy
 
 ```bash
-# Ukázka 10 překladů bez uložení
+# Ukázka 10 překladů bez uložení (platí se také a počítá do stropu)
 curl -X POST -H "Authorization: Bearer $ADMIN_API_KEY" \
   "https://www.topflix.cz/api/descriptions-sync?limit=10&dry=1"
 
