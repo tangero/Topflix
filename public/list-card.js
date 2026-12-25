@@ -93,6 +93,20 @@ function listSplit(item) {
     return `Diváci ${audienceScore} · kritika ${criticScore}`;
 }
 
+// První věta popisu. Zkratky, iniciály a pořadová čísla („Dr. “, „J. R.“, „80. let“) větu nekončí,
+// krátké zvolání se spojí s další větou. Delší text ořízne na dva řádky CSS.
+function listFirstSentence(text) {
+    const value = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!value || value.startsWith('Popis není k dispozici')) return '';
+    const end = /([\p{L}\p{N}]*)[)“"”]*(?:[.!?]+|…)[)“"”]*\s+(?=[\p{Lu}\p{N}„"“(])/gu;
+    for (const match of value.matchAll(end)) {
+        const stop = match.index + match[0].length;
+        const abbreviation = /^(\p{L}|\d{1,2}|dr|mr|mrs|ms|st|sv|jr|sr|ing|mgr|bc|judr|mudr|phdr|prof|doc|mjr|kpt|plk|gen|např|resp|tzv|tj|atd|č|str|vs)$/iu.test(match[1]) && !/[!?…]/.test(match[0]);
+        if (stop >= 25 && !abbreviation) return value.slice(0, stop).trim();
+    }
+    return value;
+}
+
 function listProvider(item, preferred) {
     const providers = item.providers || [];
     if (preferred && preferred.length) {
@@ -123,6 +137,7 @@ function createTitleCard(item, options = {}) {
     if (length) meta.push(length);
 
     const split = listSplit(item);
+    const summary = listFirstSentence(item.description);
     const detailHref = (window.TopflixUrl && window.TopflixUrl.titlePath({ ...item, type }))
         || `detail.html?id=${encodeURIComponent(item.tmdb_id)}&type=${type}`;
     const watch = listWatchLink(item, providerId);
@@ -142,6 +157,7 @@ function createTitleCard(item, options = {}) {
             <div class="pick-copy">
                 <h3 class="pick-title">${listEscape(title)}</h3>
                 ${meta.length ? `<p class="pick-meta">${meta.map(listEscape).join(' · ')}</p>` : ''}
+                ${summary ? `<p class="pick-desc"${item.description_source === 'en' ? ' lang="en"' : ''}>${listEscape(summary)}</p>` : ''}
                 ${showReason && item.reason ? `<p class="pick-why">${listEscape(item.reason)}</p>` : ''}
                 ${split ? `<p class="pick-split">${listEscape(split)}</p>` : ''}
             </div>
