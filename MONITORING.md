@@ -14,7 +14,7 @@ Tento dokument popisuje jak zajistit pravidelnou aktualizaci dat a monitorován�
 1. Obnoví `/api/top10` a `/api/netflix-new`
 2. Synchronizuje katalog Netflixu v ČR a doplní podrobnosti k přírůstkům
 3. Dohledá Netflix ID pro přímé odkazy
-4. Doplní české popisy titulů bez popisu na TMDB (strojový překlad, strop 1 USD za 30 dní)
+4. Doplní české popisy titulů bez popisu na TMDB (strojový překlad, strop 2 USD za 30 dní)
 5. Doplní historii Top 10
 
 Kroky 2 až 5 potřebují secret `ADMIN_API_KEY` se **stejnou hodnotou jako Pages projekt**. Když kterákoli část selže, ostatní doběhnou a celý běh skončí jako neúspěšný (Cloudflare → Workers & Pages → `topflix-cron` → Settings → Trigger Events, podrobnosti v Logs). Cloudflare na to sám e-mailem neupozorní. Monitory níže zachytí zastaralou Top 10, novinky, katalog a newsletter. Selhání kroků 3 až 5 a doplnění podrobností je vidět **jen** v Cloudflare, proto běhy jednou týdně zkontrolujte.

@@ -5,6 +5,15 @@ All notable changes to Topflix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.1] - 2026-12-25
+
+### Changed
+- České popisy překládá Claude Sonnet 5.6 místo Haiku 5.5. Na stejných 9 textech Haiku měnil význam a chyboval v pádech, ještě než se jakýkoli překlad uložil
+- Strop útraty za překlady je 2 USD za 30 dní (dosud 1 USD), jeden text stojí zhruba 0,004 USD
+
+### Fixed
+- Ozdobná písmena ve zdrojovém popisu se před překladem převedou na běžná, model je jinak komolil
+
 ## [1.18.0] - 2026-12-25
 
 ### Added

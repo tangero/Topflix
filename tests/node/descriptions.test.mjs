@@ -48,6 +48,7 @@ test('source: Czech wins, then English, then the original language, otherwise no
   assert.deepEqual(pickSource({ overview: 'Česky' }), { czech: 'Česky' });
   assert.deepEqual(pickSource({ translations: { translations: [tr('en', 'x'), tr('cs', 'Česky', 'CZ')] } }), { czech: 'Česky' });
   assert.deepEqual(pickSource({ original_language: 'ko', translations: { translations: [tr('ko', '한국어', 'KR'), tr('en', 'UK', 'GB'), tr('en', 'US <b>text</b>')] } }), { lang: 'en', text: 'US btext/b' });
+  assert.equal(pickSource({ original_language: 'pt', translations: { translations: [tr('pt', 'Hoje vai ter 𝘂𝗺 𝗱𝗶𝗮… às 5', 'BR')] } }).text, 'Hoje vai ter um dia… às 5');
   assert.equal(pickSource({ original_language: 'ko', translations: { translations: [tr('ko', '한국어', 'KR'), tr('de', 'Deutsch', 'DE')] } }).lang, 'ko');
   assert.equal(pickSource({ original_language: 'ko', translations: { translations: [tr('de', 'Deutsch', 'DE')] } }), null);
 });
@@ -67,8 +68,8 @@ test('a missing description is translated once, stored and attached', async () =
   const { fetchImpl, calls } = services({ 1: english });
   const r = await syncDescriptionsStep(env, { now: NOW, fetchImpl });
   assert.equal(r.translated, 1); assert.equal(r.remaining, 0);
-  assert.ok(Math.abs(r.cost_usd - 0.00015) < 1e-9);
-  assert.equal(calls.llm[0].model, 'claude-haiku-5-5');
+  assert.ok(Math.abs(r.cost_usd - 0.003) < 1e-9);
+  assert.equal(calls.llm[0].model, 'claude-sonnet-5-6');
   assert.ok(calls.llm[0].messages[0].content.includes(EN));
   await syncDescriptionsStep(env, { now: day(1), fetchImpl });
   assert.equal(calls.llm.length, 1);
@@ -110,7 +111,7 @@ test('a rejected translation shows English, is retried on other days and at most
   for (const d of [0, 0, 1, 2, 3, 4]) await syncDescriptionsStep(env, { now: day(d), fetchImpl });
   assert.equal(calls.llm.length, 3);
   assert.equal(row(env).status, 'failed'); assert.match(row(env).note, /1999/);
-  assert.ok(Math.abs(env.DB.raw.prepare('SELECT SUM(usd) s FROM llm_spend').get().s - 3 * 0.00015) < 1e-9);
+  assert.ok(Math.abs(env.DB.raw.prepare('SELECT SUM(usd) s FROM llm_spend').get().s - 3 * 0.003) < 1e-9);
   const item = { tmdb_id: 1, type: 'series', description: null };
   await attachDescriptions(env.DB, [item]);
   assert.equal(item.description, EN); assert.equal(item.description_source, 'en');
@@ -136,7 +137,7 @@ test('an outage of a service is reported and does not use up an attempt, other t
 });
 
 test('the 30-day budget stops paid calls', async () => {
-  const env = { ...setup([[1, 'series', 'A', 90], [2, 'movie', 'B', 80]]), DESCRIPTIONS_BUDGET_USD: '0.0031' };
+  const env = { ...setup([[1, 'series', 'A', 90], [2, 'movie', 'B', 80]]), DESCRIPTIONS_BUDGET_USD: '0.047' };
   const { fetchImpl, calls } = services({ 1: english, 2: english });
   await syncDescriptionsStep(env, { now: NOW, limit: 1, fetchImpl });
   const r = await syncDescriptionsStep(env, { now: NOW, limit: 1, fetchImpl });
@@ -150,7 +151,7 @@ test('budget 0 turns paid calls off and a dry run counts towards the budget', as
   const { fetchImpl, calls } = services({ 1: english });
   await syncDescriptionsStep({ ...setup(), DESCRIPTIONS_BUDGET_USD: '0' }, { now: NOW, fetchImpl });
   assert.equal(calls.llm.length, 0);
-  const env = { ...setup(), DESCRIPTIONS_BUDGET_USD: '0.0031' };
+  const env = { ...setup(), DESCRIPTIONS_BUDGET_USD: '0.047' };
   await syncDescriptionsStep(env, { now: NOW, dry: true, fetchImpl });
   assert.match((await syncDescriptionsStep(env, { now: NOW, fetchImpl })).errors[0], /budget/);
 });
