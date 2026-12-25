@@ -59,5 +59,5 @@ test('pages load Google Analytics, except the confirmation page with an e-mail i
   const csp = read('_headers').match(/Content-Security-Policy: (.+)/)[1];
   assert.match(csp, /script-src [^;]*https:\/\/www\.googletagmanager\.com/);
   assert.match(csp, /connect-src [^;]*https:\/\/\*\.google-analytics\.com/);
-  assert.match(read('analytics.js'), /ad_user_data: 'denied'/);
+  assert.match(read('analytics.js'), /^\s*ad_user_data: 'denied'/m);
 });
