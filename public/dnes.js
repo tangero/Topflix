@@ -157,7 +157,7 @@
         const added = state.added;
         if (!added || !added.comparable) return null;
         return (added.added || [])
-            .map((item) => ({ ...T.normalize(item, item.type === 'series' ? 'series' : 'movie', 'catalog'), _added: item.first_seen }))
+            .map((item) => ({ ...T.normalize(item, item.type === 'series' ? 'series' : 'movie', 'catalog'), _added: item.first_seen, _addedAfter: item.added_after || null }))
             .filter((item) => T.prefs.includeInternational || !T.isRegional(item));
     }
 
@@ -170,7 +170,10 @@
         const items = addedItems();
         if (items) {
             heading.textContent = 'Nově přidáno na Netflix';
-            sub.textContent = `Co v posledních 30 dnech přibylo do českého katalogu, i starší tituly. Netflix katalog kontrolujeme dvakrát týdně, naposledy ${T.formatDay(state.added.last_sync)}.`;
+            const gap = items.find((item) => item._addedAfter);
+            sub.textContent = gap
+                ? `Co nově přibylo do českého katalogu, i starší tituly. ${T.capitalize(T.formatSpan(gap._addedAfter, gap._added))} jsme katalog nekontrolovali, přesný den přidání proto u části titulů neznáme.`
+                : `Co v posledních 30 dnech přibylo do českého katalogu, i starší tituly. Netflix katalog kontrolujeme dvakrát týdně, naposledy ${T.formatDay(state.added.last_sync)}.`;
             const rated = items.filter((item) => Number(item.avg_rating) > 0);
             const good = rated.filter((item) => Number(item.avg_rating) >= T.MIN_RATING)
                 .sort((a, b) => (b._added || '').localeCompare(a._added || '') || Number(b.avg_rating) - Number(a.avg_rating));
@@ -179,16 +182,16 @@
                 root.appendChild(el('p', 'empty-note', 'Za posledních 30 dní nepřibylo nic nad 70 %.'));
             }
             good.slice(0, 10).forEach((item) => {
-                const notes = [`přidáno ${T.formatDay(item._added)}`];
+                const notes = [`přidáno ${T.formatSpan(item._addedAfter, item._added)}`];
                 if (T.isOlder(item)) notes.push(`z roku ${item.year}`);
                 root.appendChild(T.row(item, notes.join(' · ')));
             });
             if (rest.length) {
-                root.appendChild(listDetails(`Další přírůstky pod 70 % (${rest.length})`, rest.slice(0, 20), (item) => `přidáno ${T.formatDay(item._added)}`));
+                root.appendChild(listDetails(`Další přírůstky pod 70 % (${rest.length})`, rest.slice(0, 20), (item) => `přidáno ${T.formatSpan(item._addedAfter, item._added)}`));
             }
             const removed = (state.added.removed || []).map((item) => T.normalize(item, item.type === 'series' ? 'series' : 'movie', 'catalog'));
             if (removed.length) {
-                root.appendChild(listDetails(`Z Netflixu zmizelo (${removed.length})`, removed.slice(0, 20), (item) => `naposledy ${T.formatDay(item.removed_at)}`, true));
+                root.appendChild(listDetails(`Z Netflixu zmizelo (${removed.length})`, removed.slice(0, 20), (item) => (item.removed_after ? `zmizelo ${T.formatSpan(item.removed_after, item.removed_at)}` : `naposledy ${T.formatDay(item.removed_at)}`), true));
             }
             return;
         }

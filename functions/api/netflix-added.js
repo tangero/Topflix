@@ -5,9 +5,7 @@
  */
 
 import { getPublicCorsHeaders, safeErrorResponse } from '../_lib/auth.js';
-import { getCatalogChanges } from '../_lib/netflix-catalog.js';
-
-const CACHE_KEY = 'netflix_added_v1';
+import { getCatalogChanges, ADDED_CACHE_KEY } from '../_lib/netflix-catalog.js';
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -25,7 +23,7 @@ export async function onRequest(context) {
 
   try {
     if (env.TOPFLIX_KV) {
-      const cached = await env.TOPFLIX_KV.get(CACHE_KEY);
+      const cached = await env.TOPFLIX_KV.get(ADDED_CACHE_KEY);
       if (cached) return new Response(cached, { headers });
     }
 
@@ -33,7 +31,7 @@ export async function onRequest(context) {
     const body = JSON.stringify({ updated: new Date().toISOString().split('T')[0], ...data });
 
     if (env.TOPFLIX_KV) {
-      await env.TOPFLIX_KV.put(CACHE_KEY, body, { expirationTtl: 3600 });
+      await env.TOPFLIX_KV.put(ADDED_CACHE_KEY, body, { expirationTtl: 3600 });
     }
     return new Response(body, { headers });
   } catch (error) {

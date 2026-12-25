@@ -36,6 +36,7 @@ async function syncCatalog(apiUrl, env) {
       state = await adminPost(apiUrl, env, `/api/netflix-catalog-sync?type=${type}&pages=40`);
       if (state.done) break;
     }
+    if (!state?.done) throw new Error(`catalog ${type} not finished in ${CATALOG_MAX_STEPS} steps`);
     summary[type] = { done: !!state?.done, seen: state?.seen, added: state?.added, removed: state?.removed, baseline: state?.baseline };
   }
   let enrich = null;
@@ -189,6 +190,12 @@ export default {
     } catch (error) {
       console.error('💥 Cron trigger fatal error:', error);
       results.errors.push(`Fatal error: ${error.message}`);
+    }
+
+    // Bez výjimky by Cloudflare běh zapsal jako úspěšný a výpadek by nikdo neviděl.
+    // Vyhazuje se až tady, aby chyba jedné části nezastavila ostatní.
+    if (results.errors.length) {
+      throw new Error(`Cron finished with errors: ${results.errors.join('; ')}`);
     }
 
     return results;

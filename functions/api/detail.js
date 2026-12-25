@@ -4,6 +4,7 @@
  */
 
 import { createDatabase } from '../_lib/database.js';
+import { gapStart } from '../_lib/netflix-catalog.js';
 
 function getCorsHeaders() {
   return {
@@ -23,12 +24,16 @@ export async function getCatalogItem(DB, tmdbId, type) {
       FROM netflix_catalog WHERE tmdb_id = ?1 AND type = ?2
     `).bind(tmdbId, type).first();
     if (!row) return null;
+    const { results: runs } = await DB.prepare(
+      'SELECT run_date, type FROM netflix_catalog_runs WHERE type = ?1 AND finished_at IS NOT NULL'
+    ).bind(type).all();
     let origin = [];
     try { origin = row.origin_country ? JSON.parse(row.origin_country) : []; } catch { origin = []; }
     const searchType = type === 'movie' ? 'movie' : 'tv';
     return {
       ...row,
       origin_country: origin,
+      added_after: gapStart(runs, type, row.first_seen),
       streaming_providers: row.removed_at ? [] : ['netflix'],
       appearances: 0,
       last_source: 'netflix_catalog',

@@ -5,6 +5,18 @@ All notable changes to Topflix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.1] - 2026-12-25
+
+### Fixed
+- Datum přidání: když mezi dvěma kontrolami katalogu uplyne víc než týden, web ukazuje období („přibyl mezi 16. 10. a 25. 12.“) místo dne synchronizace. Platí pro Dnes, Seriály a stránky titulů, stejně pro tituly, které zmizely
+- `topflix-cron`: běh s chybou skončí v Cloudflare jako neúspěšný. Dosud se chyby jen zapsaly do logu, proto si nikdo nevšiml, že se katalog od 16. 10. do 25. 12. nesynchronizoval. Chybou je i katalog, který nedoběhne do konce
+- `/api/health`: poslední newsletter hledá jen mezi rozesílkami Topflixu (`segment_id`). Rozesílka jiného projektu na stejném účtu Resend dosud zakryla případný výpadek
+
+### Technical
+- `/api/netflix-added` vrací `added_after` a `removed_after`, `/api/detail` vrací `added_after` (začátek období, jinak `null`)
+- `MONITORING.md` odpovídá skutečnosti: cron worker místo vypnutého GitHub workflow, správné klíčové slovo pro UptimeRobot, monitor newsletteru, výměna `ADMIN_API_KEY`
+- Po merge je potřeba nasadit cron worker: `npm run deploy:cron`
+
 ## [1.17.0] - 2026-11-08
 
 ### Added

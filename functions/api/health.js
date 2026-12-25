@@ -91,7 +91,7 @@ async function checkDataCollectionHealth(env) {
  */
 async function checkNewsletterHealth(env, admin) {
   if (!env.RESEND_API_KEY) return evaluateNewsletter(env, {}, { admin });
-  const cacheKey = 'health_newsletter_v1';
+  const cacheKey = 'health_newsletter_v2';
   let inputs = null;
   if (!admin && env.TOPFLIX_KV) {
     try { inputs = await env.TOPFLIX_KV.get(cacheKey, 'json'); } catch (error) { inputs = null; }

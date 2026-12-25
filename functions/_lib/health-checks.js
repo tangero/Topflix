@@ -115,8 +115,11 @@ async function resendGet(env, path, fetchImpl) {
 export async function loadNewsletterInputs(env, { admin = false, fetchImpl = fetch } = {}) {
   const inputs = { lastSent: null, lastBroadcast: null, subscribers: null, subscribersComplete: null, error: null };
   try {
-    const list = await resendGet(env, '/broadcasts?limit=20', fetchImpl);
+    const list = await resendGet(env, '/broadcasts?limit=100', fetchImpl);
+    if (!env.RESEND_AUDIENCE_ID) throw new Error('RESEND_AUDIENCE_ID not configured');
+    // Účet Resend sdílí víc projektů. Bez filtru by cizí rozesílka zakryla výpadek Topflixu.
     const sent = (list.data || [])
+      .filter((b) => (b.segment_id || b.audience_id) === env.RESEND_AUDIENCE_ID)
       .filter((b) => b.status === 'sent' && b.sent_at)
       .sort((a, b) => parseDate(b.sent_at) - parseDate(a.sent_at))[0];
     if (sent) {
@@ -131,7 +134,7 @@ export async function loadNewsletterInputs(env, { admin = false, fetchImpl = fet
         };
       }
     }
-    if (admin && env.RESEND_AUDIENCE_ID) {
+    if (admin) {
       let count = 0;
       let after = '';
       let complete = false;
@@ -173,7 +176,7 @@ export function evaluateNewsletter(env, inputs, { admin = false } = {}, now = ne
     result.days_since_last = daysBetween(sent, now);
     if (result.days_since_last > MAX_NEWSLETTER_AGE_DAYS) degrade(`Newsletter not sent in ${result.days_since_last} days (>${MAX_NEWSLETTER_AGE_DAYS})`);
   } else if (!inputs.error) {
-    degrade('No sent newsletter found in Resend');
+    degrade('No sent Topflix newsletter found in the last 100 Resend broadcasts');
   }
 
   if (admin) {

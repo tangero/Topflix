@@ -167,8 +167,8 @@
             const key = keyOf(item);
             const prev = map.get(key);
             if (!prev) map.set(key, item);
-            else if (item._fromTop10) map.set(key, { ...prev, ...item, _added: prev._added || item._added });
-            else map.set(key, { ...item, ...prev, _added: prev._added || item._added });
+            else if (item._fromTop10) map.set(key, { ...prev, ...item, _added: prev._added || item._added, _addedAfter: prev._addedAfter || item._addedAfter });
+            else map.set(key, { ...item, ...prev, _added: prev._added || item._added, _addedAfter: prev._addedAfter || item._addedAfter });
         };
         const top10 = data.top10 || {};
         const fresh = data.fresh || {};
@@ -178,7 +178,7 @@
         (fresh.movies || []).forEach((item) => add(normalize(item, item.type === 'series' ? 'series' : 'movie', 'new')));
         (fresh.series || []).forEach((item) => add(normalize(item, 'series', 'new')));
         if (added.comparable) {
-            (added.added || []).forEach((item) => add({ ...normalize(item, item.type === 'series' ? 'series' : 'movie', 'catalog'), _added: item.first_seen }));
+            (added.added || []).forEach((item) => add({ ...normalize(item, item.type === 'series' ? 'series' : 'movie', 'catalog'), _added: item.first_seen, _addedAfter: item.added_after || null }));
         }
         let items = [...map.values()].filter(isPickable);
         if (options.type) items = items.filter((item) => item.type === options.type);
@@ -268,6 +268,11 @@
         return parsed.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' });
     }
 
+    // Po mezeře v kontrolách katalogu známe jen období, ne den.
+    function formatSpan(after, date) {
+        return after ? `mezi ${formatDay(after)} a ${formatDay(date)}` : formatDay(date);
+    }
+
     // Proč zrovna tohle: jedna věta ze signálů, které o titulu opravdu víme.
     function whyText(item, withSplit = false, maxParts = 0) {
         const parts = [];
@@ -277,7 +282,7 @@
             if (item.is_new_entry) parts.push('novinka týdne');
             else if (weeksText(item)) parts.push(`drží se ${item.weeks_in_top10}. týden`);
         } else if (item._added) {
-            parts.push(`na Netflix přibyl ${formatDay(item._added)}`);
+            parts.push(`na Netflix přibyl ${formatSpan(item._addedAfter, item._added)}`);
         } else if (service && service !== NETFLIX) {
             parts.push(`běží ${onService(service)}`);
         }
@@ -589,6 +594,7 @@
         onService,
         capitalize,
         formatDay,
+        formatSpan,
         el,
         renderHero,
         row,

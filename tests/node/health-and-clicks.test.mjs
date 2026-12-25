@@ -64,9 +64,10 @@ function fakeResend(routes, calls = []) {
 
 const RESEND_ROUTES = {
   '/broadcasts?': { data: [
-    { id: 'b-old', status: 'sent', sent_at: '2026-10-09 15:00:00.000+00' },
-    { id: 'b-new', status: 'sent', sent_at: '2026-10-16 05:39:08.123+00' },
-    { id: 'b-draft', status: 'draft', sent_at: null }
+    { id: 'b-old', segment_id: 'aud', status: 'sent', sent_at: '2026-10-09 15:00:00.000+00' },
+    { id: 'b-new', segment_id: 'aud', status: 'sent', sent_at: '2026-10-16 05:39:08.123+00' },
+    { id: 'b-other', segment_id: 'jiny-projekt', status: 'sent', sent_at: '2026-10-17 06:01:02.142+00' },
+    { id: 'b-draft', segment_id: 'aud', status: 'draft', sent_at: null }
   ] },
   '/broadcasts/b-new': { subject: 'Stojí za vidění', html: '<p>x</p>', text: '' },
   '/contacts?': { has_more: false, data: [{ id: 'c1', unsubscribed: false }, { id: 'c2', unsubscribed: true }, { id: 'c3', unsubscribed: false }] }
@@ -81,7 +82,7 @@ test('newsletter health: public view shows only the last send', async () => {
   assert.equal(r.last_sent, '2026-10-16T05:39:08.123Z');
   assert.equal(r.days_since_last, 1);
   assert.equal(r.active_subscribers, undefined);
-  assert.deepEqual(calls, ['/broadcasts?limit=20']);
+  assert.deepEqual(calls, ['/broadcasts?limit=100']);
 });
 
 test('newsletter health: admin sees subscribers and a missing text version', async () => {
@@ -92,6 +93,25 @@ test('newsletter health: admin sees subscribers and a missing text version', asy
   assert.equal(r.last_broadcast.text_length, 0);
   assert.equal(r.status, 'degraded');
   assert.match(r.issues.join(' '), /without a plain-text version/);
+});
+
+test('newsletter health: another project on the same Resend account does not hide an outage', async () => {
+  const env = { RESEND_API_KEY: 're_x', RESEND_AUDIENCE_ID: 'aud' };
+  const check = async (data) => evaluateNewsletter(env, await loadNewsletterInputs(env, { fetchImpl: fakeResend({ '/broadcasts?': { data } }) }), {}, NOW);
+  const foreign = { id: 'x', segment_id: 'jiny-projekt', status: 'sent', sent_at: '2026-10-17 06:01:02.142+00' };
+  const stale = await check([foreign, { id: 'b', segment_id: 'aud', status: 'sent', sent_at: '2026-10-06 15:00:00.000+00' }]);
+  assert.equal(stale.status, 'degraded');
+  assert.match(stale.issues[0], /not sent in 10 days/);
+  const none = await check([foreign]);
+  assert.equal(none.last_sent, null);
+  assert.match(none.issues[0], /No sent Topflix newsletter/);
+});
+
+test('newsletter health: a missing segment id is reported instead of accepting any broadcast', async () => {
+  const env = { RESEND_API_KEY: 're_x' };
+  const r = evaluateNewsletter(env, await loadNewsletterInputs(env, { fetchImpl: fakeResend(RESEND_ROUTES) }), {}, NOW);
+  assert.equal(r.status, 'degraded');
+  assert.match(r.issues[0], /RESEND_AUDIENCE_ID/);
 });
 
 test('newsletter health: a count cut off after 50 pages is marked incomplete', async () => {
@@ -114,7 +134,7 @@ test('health endpoint still answers when the cache write fails', async () => {
   try {
     const db = createD1(MIGRATIONS);
     const env = {
-      DB: db, RESEND_API_KEY: 're_x', TMDB_API_KEY: 't',
+      DB: db, RESEND_API_KEY: 're_x', RESEND_AUDIENCE_ID: 'aud', TMDB_API_KEY: 't',
       TOPFLIX_KV: { get: async () => null, put: async () => { throw new Error('KV down'); } }
     };
     const res = await healthHandler({ request: new Request('https://www.topflix.cz/api/health?check=newsletter'), env });
