@@ -19,6 +19,9 @@ test('abbreviations, initials and ordinals do not end a sentence, a short shout 
   assert.equal(first('Příběh slavného chirurga, kterého zná celé město jako Dr. Nováka z nemocnice. Další.'), 'Příběh slavného chirurga, kterého zná celé město jako Dr. Nováka z nemocnice.');
   assert.equal(first('Životopisný snímek o spisovateli jménem J. R. R. Tolkien a jeho mládí. Další.'), 'Životopisný snímek o spisovateli jménem J. R. R. Tolkien a jeho mládí.');
   assert.equal(first('Skupina přátel se vydává na cestu, která začíná 5. Května v Praze. Další.'), 'Skupina přátel se vydává na cestu, která začíná 5. Května v Praze.');
+  assert.equal(first('Příběh se odehrává v roce 1984. Do města přijíždí cizinec.'), 'Příběh se odehrává v roce 1984.');
+  assert.equal(first('Dva lidé se potkají, zamilují se a vezmou se. Pak přijde krize.'), 'Dva lidé se potkají, zamilují se a vezmou se.');
+  assert.equal(first('Dvojice agentů pátrá po zmizelé dívce v USA. Čas se krátí.'), 'Dvojice agentů pátrá po zmizelé dívce v USA.');
   assert.equal(first('Pozor! Do města se vrací nebezpečný zločinec. Další.'), 'Pozor! Do města se vrací nebezpečný zločinec.');
 });
 

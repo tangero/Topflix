@@ -101,7 +101,7 @@ function listFirstSentence(text) {
     const end = /([\p{L}\p{N}]*)[)“"”]*(?:[.!?]+|…)[)“"”]*\s+(?=[\p{Lu}\p{N}„"“(])/gu;
     for (const match of value.matchAll(end)) {
         const stop = match.index + match[0].length;
-        const abbreviation = /^(\p{L}{1,2}|\p{N}+|\p{Lu}\p{L}{0,2}|např|resp|tzv|atd|prof|mjr|kpt|plk|gen)$/u.test(match[1]) && !/[!?…]/.test(match[0]);
+        const abbreviation = /^(\p{L}|\d{1,2}|dr|mr|mrs|ms|st|sv|jr|sr|ing|mgr|bc|judr|mudr|phdr|prof|doc|mjr|kpt|plk|gen|např|resp|tzv|tj|atd|č|str|vs)$/iu.test(match[1]) && !/[!?…]/.test(match[0]);
         if (stop >= 25 && !abbreviation) return value.slice(0, stop).trim();
     }
     return value;
