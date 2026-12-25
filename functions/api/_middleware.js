@@ -2,8 +2,10 @@
  * Doplní netflix_id k titulům v odpovědích API, ze kterých web staví tlačítka
  * „Pustit“. ID se čtou z D1 jedním dotazem. Chybějící se dohledají na
  * Wikidatech na pozadí, takže odpověď nečeká a další požadavek je už má.
+ * Titulům bez českého popisu doplní uložený překlad (viz descriptions.js).
  */
 
+import { attachDescriptions } from '../_lib/descriptions.js';
 import { collectTitles, attachNetflixIds, refreshNetflixIds } from '../_lib/netflix-ids.js';
 
 const ENRICHED = new Set([
@@ -34,7 +36,7 @@ export async function onRequest(context) {
     const titles = collectTitles(data);
     if (!titles.length) return response;
 
-    const stale = await attachNetflixIds(env.DB, titles);
+    const [stale] = await Promise.all([attachNetflixIds(env.DB, titles), attachDescriptions(env.DB, titles)]);
     if (stale.length) {
       context.waitUntil(
         refreshNetflixIds(env.DB, stale.slice(0, BACKGROUND_LIMIT))

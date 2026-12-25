@@ -10,6 +10,7 @@ import '../../public/title-url.js';
 import { renderDetailHtml, buildMeta, buildJsonLd, escapeHtml, SITE_URL } from '../../public/detail-view.js';
 import { createDatabase } from './database.js';
 import { getCatalogItem } from '../api/detail.js';
+import { attachDescriptions } from './descriptions.js';
 import { attachNetflixIds, refreshNetflixIds } from './netflix-ids.js';
 
 const { titlePath, parseId } = globalThis.TopflixUrl;
@@ -51,7 +52,7 @@ export async function loadTitle(env, tmdbId, type, waitUntil) {
   if (!found) return null;
   // Kopie: getContentByIdFull vrací objekt z mezipaměti
   const item = { ...found };
-  const stale = await attachNetflixIds(env.DB, [item]);
+  const [stale] = await Promise.all([attachNetflixIds(env.DB, [item]), attachDescriptions(env.DB, [item])]);
   if (stale.length && waitUntil) waitUntil(refreshNetflixIds(env.DB, stale).catch(() => {}));
   const [history, similar] = await Promise.all([
     db.getAppearanceHistory(tmdbId, type, 20),

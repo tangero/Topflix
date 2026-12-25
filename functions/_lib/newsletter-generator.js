@@ -5,6 +5,7 @@
 
 // Import the data fetching functions (they're exported from API files)
 import { fetchAndEnrichData } from '../api/top10.js';
+import { attachDescriptions } from './descriptions.js';
 import { fetchNetflixNew } from '../api/netflix-new.js';
 import '../../public/title-url.js';
 import { attachNetflixIds, refreshNetflixIds } from './netflix-ids.js';
@@ -61,6 +62,13 @@ export async function fetchNewsletterData(apiKey, omdbApiKey, db = null) {
       fetchAndEnrichData(apiKey, omdbApiKey),
       fetchNetflixNew(apiKey, omdbApiKey)
     ]);
+
+    if (db) {
+      const all = [top10Data.movies, top10Data.series, newData.movies, newData.series].flatMap((list) => list || []);
+      await attachDescriptions(db, all);
+      // The newsletter is Czech only: no text is better than an English one
+      for (const item of all) if (item.description_source === 'en') item.description = null;
+    }
 
     // The newsletter is about Netflix: new titles from other services stay out
     const onNetflix = (item) => Array.isArray(item.providers) && item.providers.includes('netflix');
