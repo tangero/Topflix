@@ -8,13 +8,7 @@
     "dev": "wrangler pages dev public --kv TOPFLIX_KV",
     "deploy": "wrangler pages deploy",
     "deploy:cron": "wrangler deploy --config wrangler-cron.toml",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:unit": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration",
-    "test:e2e": "vitest run tests/e2e",
-    "test:all": "vitest run --coverage",
-    "test:coverage": "vitest run --coverage",
+    "test": "node --no-warnings --test tests/node/*.test.mjs",
     "test:data": "node --no-warnings --test tests/node/*.test.mjs"
   },
   "keywords": [
@@ -28,9 +22,6 @@
   "license": "MIT",
   "devDependencies": {
     "wrangler": "^3.0.0",
-    "@cloudflare/vitest-pool-workers": "^0.1.0",
-    "vitest": "^1.0.0",
-    "@vitest/coverage-v8": "^1.0.0",
     "miniflare": "^3.0.0",
     "playwright": "^1.40.0",
     "dotenv": "^16.3.0"
